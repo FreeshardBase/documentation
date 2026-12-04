@@ -134,6 +134,18 @@ shard's identity provider is enabled; otherwise empty strings — see `app_meta.
 | `oidc.client_secret` | App's OIDC client secret. Empty if `public_client` is `true`                      | `aB3fK...` (43 chars)                       |
 | `oidc.issuer`        | Shard's OIDC issuer URL. Discovery document at `<issuer>/.well-known/openid-configuration` | `https://8271dd.<domain>/core/public/oidc` |
 
+Owner variable:
+
+| variable      | description                                                                       | example            |
+|---------------|-------------------------------------------------------------------------------------|---------------------|
+| `owner_email` | Shard owner's confirmed email, or an owner-asserted one if the shard sends no mail. `None` if neither exists yet. | `jane@example.com` |
+
+Gotcha: Jinja prints `None` as the literal string `None`, not empty — guard it
+(`{{ owner_email if owner_email else '' }}`). Also fixed at render time (install/reinstall/every
+startup), not live. For a value that reacts immediately to the owner's email becoming available
+or changing, poll `GET http://shard_core/internal/owner` from a sidecar instead (see Sidecar
+containers, below, and Shard internal services).
+
 Secrets (`{{ secret('<name>') }}`, needs freeshard 0.41.3, so declare
 `"minimum_freeshard_version": ">=0.41.3"` in `app_meta.json`):
 
@@ -161,6 +173,26 @@ Secrets (`{{ secret('<name>') }}`, needs freeshard 0.41.3, so declare
   `- "/var/run/docker.sock:/var/run/docker.sock:ro"`.
 - **Performance**: shard CPU/memory is finite and shared with other apps. If your
   app is resource-heavy, set a high `minimum_portal_size` in `app_meta.json`.
+
+### Sidecar containers
+
+For setup/sync work your app's own image doesn't do (e.g. keeping a built-in admin account's
+email in sync with the owner's, so the app's own OIDC login auto-links to it), add a small extra
+container to the template instead of patching the app's image — a *sidecar*. Talks only to the
+app's own API, never its DB directly.
+
+- **Idempotent**: GET current state → compare to desired → PATCH only on mismatch. No-op run =
+  success, not an error.
+- **Lifetime**: one-shot (`restart: "no"`, runs once per start/install/reinstall, exits) or
+  long-lived (`restart: always`, loops/re-checks on its own), depending on whether what it
+  reacts to can change while the app is already running.
+- **Wiring**: `depends_on: { <app>: { condition: service_healthy } }` — needs a `healthcheck` on
+  the app service first.
+- Owner info for the email-sync case is live at `GET http://shard_core/internal/owner` (see
+  Shard internal services), unlike `owner_email` above, which is only as fresh as the last render.
+- No required framework/base image — a plain container like any other service. Reference
+  examples already shipping: `apps/paperless-ngx/sidecar/` and `apps/immich/sidecar/` in
+  [FreeshardBase/app-repository](https://github.com/FreeshardBase/app-repository).
 
 ## `app_meta.json`
 
@@ -372,7 +404,9 @@ Core services reachable from apps via REST.
 > view/modify/delete critical shard state. To be locked down later; be careful.
 
 - **Shard core** at base URL `http://shard_core`. Manages identities, terminals,
-  peers, apps. Example: `GET http://shard_core/protected/apps` lists apps.
+  peers, apps. Examples: `GET http://shard_core/protected/apps` lists apps;
+  `GET http://shard_core/internal/owner` looks up the shard's owner (404 if none yet) — live
+  data, handy for a sidecar container reacting to the owner's email (see Sidecar containers).
   Full API docs: `https://ptl.gitlab.io/portal_core/`.
 - **Other apps** (inter-app APIs): *upcoming / not yet implemented.*
 
