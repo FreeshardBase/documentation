@@ -19,7 +19,11 @@ The shard core software stack is what manages all of a shard's operations
 like its identities, terminals, peers or apps.
 It provides a REST API that your app may use.
 Its base URL is `http://shard_core`. For example, you can list all apps by calling
-`GET http://shard_core/protected/apps`.
+`GET http://shard_core/protected/apps`, or look up the shard's owner with
+`GET http://shard_core/internal/owner` (404 if the shard has no owner yet). The owner endpoint is
+handy for a [sidecar container](sidecars.md) that needs to
+react to the owner's email as soon as it is set, since it always returns live data rather than
+what was true the last time your `docker-compose.yml.template` was rendered.
 
 Find the full API documentation [here](https://ptl.gitlab.io/portal_core/){target=_blank}.
 

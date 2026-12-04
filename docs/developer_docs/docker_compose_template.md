@@ -115,6 +115,26 @@ Here is a complete list of all variables that you can use in your template.
 
 {!developer_docs/includes/template_vars_fs.md!}
 
+### Owner Variable
+
+| variable      | description                                                                                                   | example            |
+|---------------|-----------------------------------------------------------------------------------------------------------------|---------------------|
+| `owner_email` | The shard owner's confirmed email address, or one the owner asserted directly if the shard sends no mail. `None` if neither exists yet. | `jane@example.com` |
+
+!!! warning "`None` renders literally"
+    Jinja prints Python's `None` as the four characters `None`, not as an empty string. If you
+    use `owner_email` directly, guard it, e.g. `{{ owner_email if owner_email else '' }}`.
+
+    If your app needs to react as soon as the owner's email becomes available or changes, poll
+    [`GET http://shard_core/internal/owner`](internal_services.md) from a
+    [sidecar container](sidecars.md) instead of relying on the next render.
+
+### OIDC Variables
+
+If your `app_meta.json` declares an [`oidc` section](oidc.md), your template also gets
+`oidc.client_id`, `oidc.client_secret` and `oidc.issuer`. Read more in the section on
+[OIDC Login](oidc.md).
+
 ### Secrets
 
 !!! info "Requires freeshard 0.41.3"
@@ -182,3 +202,9 @@ Memory and CPU capacity on a shard vary depending on a shard's size and are neve
 So starting a large number of containers or containers that use a lot of resources can slow down the shard.
 Also remember that your app might not be the only one running at any time.
 If your app is very resource intensive, you should set the `minimum_portal_size` option in the `app_meta.json` to a high value.
+
+## Sidecar Containers
+
+For setup or sync work that your app's own image does not do on its own, you can add a small
+extra container to your template alongside your app, rather than patching the app's image. Read
+more in the section on [Sidecar Containers](sidecars.md).

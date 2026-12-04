@@ -36,6 +36,11 @@ Click on the plus buttons for a description of each field.
       "access": "private"
     }
   },
+  "oidc": { // (14)!
+    "redirect_uris": [
+      "https://my-app.{{ portal.domain }}/callback"
+    ]
+  },
   "lifecycle": { // (7)!
     "always_on": false,
     "idle_for_pause": 300,
@@ -89,6 +94,8 @@ Click on the plus buttons for a description of each field.
     This is where users can find more information about your app.
 13. (Optional) The freeshard version your app needs.
     Read more in the section on [the minimum freeshard version](#minimum-freeshard-version).
+14. (Optional) Registers your app with the shard's own identity provider.
+    Read more in the section on [OIDC](oidc.md).
 
 ## Minimum Freeshard Version
 
