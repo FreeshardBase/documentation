@@ -332,11 +332,13 @@ non-OIDC fallback.
 | `scope` | no | Space-separated OIDC scopes. Default `"openid profile email"`. |
 | `backchannel_logout_uri` | no | OIDC Back-Channel Logout 1.0 endpoint; omit if the app can't receive one — it then can only be signed out from its own UI. |
 
-Client is registered/refreshed on every compose render (install/reinstall/every startup), so
-redirect URIs heal after a domain change; credentials stay stable across renders; removed on
-uninstall. Yields `oidc.client_id` / `oidc.client_secret` / `oidc.issuer` template vars — empty
-strings if the `oidc` section is absent or the provider is disabled, don't assume they're always
-set. `oidc.issuer`'s discovery document is at `<issuer>/.well-known/openid-configuration`.
+Client is registered/refreshed on every compose render (install/reinstall/every startup), so a
+changed `redirect_uris` (or `scope`/`backchannel_logout_uri`) in a new app version takes effect
+on the next install/update, no separate registration step; `client_id`/`client_secret` stay
+stable across renders; removed on uninstall. Yields `oidc.client_id` / `oidc.client_secret` /
+`oidc.issuer` template vars — empty strings if the `oidc` section is absent or the provider is
+disabled, don't assume they're always set. `oidc.issuer`'s discovery document is at
+`<issuer>/.well-known/openid-configuration`.
 
 Pattern used by every current app: keep `paths[""]` `private` and layer OIDC login on top for
 identity, rather than switching to `public` — pairing already keeps unpaired devices out before
@@ -414,6 +416,14 @@ email in sync with the owner's, so the app's own OIDC login auto-links to it), a
 container to the template instead of patching the app's image — a *sidecar*. Talks only to the
 app's own API, never its DB directly.
 
+**Files/location**: `apps/<app>/sidecar/{Dockerfile,VERSION,<scripts>}`, next to that app's own
+`app_meta.json`/`docker-compose.yml.template` — not a separate repo. Start from
+[`sidecar-template/sidecar/`](https://github.com/FreeshardBase/app-repository/tree/main/sidecar-template/sidecar)
+(a minimal no-op sidecar following the contract below) rather than from scratch. Convention
+(not enforced): Python, stdlib only (`urllib`, `json`, no pip deps), `python:3.13-alpine` — picked
+for `docker exec`-level debuggability on unattended customer shards. One-shot sizing cares about
+image size; long-lived sidecars should instead check resident memory footprint.
+
 - **Idempotent**: GET current state → compare to desired → PATCH only on mismatch. No-op run =
   success, not an error.
 - **Lifetime**: one-shot (`restart: "no"`, runs once per start/install/reinstall, exits) or
@@ -421,12 +431,21 @@ app's own API, never its DB directly.
   reacts to can change while the app is already running.
 - **Wiring**: `depends_on: { <app>: { condition: service_healthy } }` — needs a `healthcheck` on
   the app service first.
+- **Exit/log contract**, 3 outcomes: nothing-to-do (`INFO`, one-shot exits 0 / long-lived loops
+  on) → applied-a-change (`INFO`, same) → real failure (`ERROR`, one-shot exits non-zero /
+  long-lived retries or exits for a clean `restart: always` slate, sidecar's own call). Log to
+  stdout/stderr only.
+- **Versioning/publishing**: its own `VERSION` file (e.g. `0.1.0`); CI
+  (`.github/workflows/sidecars.yml` in app-repository) builds/publishes
+  `ghcr.io/freeshardbase/<app>-sidecar:<version>` on both the PR (smoke-testable before merge)
+  and on merge to `main`, whenever `apps/<app>/sidecar/**` changes. No floating `latest` — bump
+  `VERSION` in the same PR that changes sidecar files; refuses to republish an existing tag with
+  different content, so a follow-up commit on the same PR needs another bump.
 - Owner info for the email-sync case is live at `GET http://shard_core/internal/owner` (above),
   unlike `owner_email` (see `docker-compose.yml.template` above), which is only as fresh as the
   last render.
-- No required framework/base image — a plain container like any other service. Reference
-  examples already shipping: `apps/paperless-ngx/sidecar/` and `apps/immich/sidecar/` in
-  [FreeshardBase/app-repository](https://github.com/FreeshardBase/app-repository).
+- Reference examples already shipping: `apps/paperless-ngx/sidecar/` and `apps/immich/sidecar/`
+  in [FreeshardBase/app-repository](https://github.com/FreeshardBase/app-repository).
 
 ## Peering (status: disabled)
 

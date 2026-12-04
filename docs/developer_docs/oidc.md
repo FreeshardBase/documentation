@@ -37,9 +37,11 @@ Add an `oidc` section to your `app_meta.json` to get one:
 ## Registration
 
 The shard registers (or refreshes) your app's client every time its `docker-compose.yml.template`
-is rendered, which happens at install, reinstall, and every startup. This means redirect URIs
-heal automatically after something like a domain change, with no extra step on your side.
-Client credentials stay the same across all of these renders; uninstalling the app removes the
+is rendered, which happens at install, reinstall, and every startup. This means the registered
+client always matches whatever your `app_meta.json`'s `oidc` section currently says: if a new
+version of your app adds or changes a `redirect_uris` entry, it takes effect on the next
+install/update, with no separate registration step. Client credentials (`client_id` and
+`client_secret`) stay the same across all of these renders; uninstalling the app removes the
 client.
 
 ## Template Variables
