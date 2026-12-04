@@ -125,14 +125,7 @@ Filesystem variables:
 | `fs.shared`           | Absolute path to the shared data directory        | `/home/user/.freeshard/user_data/shared`           |
 | `fs.installation_dir` | Absolute path to your installation files          | `/home/user/.freeshard/core/installed_apps/my-app` |
 
-OIDC variables (only populated if `app_meta.json` declares an `oidc` section and the
-shard's identity provider is enabled; otherwise empty strings — see `app_meta.json` below):
-
-| variable             | description                                                                      | example                                    |
-|----------------------|-----------------------------------------------------------------------------------|---------------------------------------------|
-| `oidc.client_id`     | App's OIDC client ID, registered with the shard's own identity provider           | `my-app-3xK9pQ7h`                           |
-| `oidc.client_secret` | App's OIDC client secret. Empty if `public_client` is `true`                      | `aB3fK...` (43 chars)                       |
-| `oidc.issuer`        | Shard's OIDC issuer URL. Discovery document at `<issuer>/.well-known/openid-configuration` | `https://8271dd.<domain>/core/public/oidc` |
+OIDC variables (`oidc.client_id`, `oidc.client_secret`, `oidc.issuer`): see OIDC, below.
 
 Owner variable:
 
@@ -143,8 +136,8 @@ Owner variable:
 Gotcha: Jinja prints `None` as the literal string `None`, not empty — guard it
 (`{{ owner_email if owner_email else '' }}`). For a value that reacts immediately to the owner's
 email becoming available or changing, poll `GET http://shard_core/internal/owner` from a
-sidecar instead of relying on the next render (see Sidecar containers, below, and Shard internal
-services).
+sidecar instead of relying on the next render (see Sidecar containers and Shard internal
+services, below).
 
 Secrets (`{{ secret('<name>') }}`, needs freeshard 0.41.3, so declare
 `"minimum_freeshard_version": ">=0.41.3"` in `app_meta.json`):
@@ -173,26 +166,6 @@ Secrets (`{{ secret('<name>') }}`, needs freeshard 0.41.3, so declare
   `- "/var/run/docker.sock:/var/run/docker.sock:ro"`.
 - **Performance**: shard CPU/memory is finite and shared with other apps. If your
   app is resource-heavy, set a high `minimum_portal_size` in `app_meta.json`.
-
-### Sidecar containers
-
-For setup/sync work your app's own image doesn't do (e.g. keeping a built-in admin account's
-email in sync with the owner's, so the app's own OIDC login auto-links to it), add a small extra
-container to the template instead of patching the app's image — a *sidecar*. Talks only to the
-app's own API, never its DB directly.
-
-- **Idempotent**: GET current state → compare to desired → PATCH only on mismatch. No-op run =
-  success, not an error.
-- **Lifetime**: one-shot (`restart: "no"`, runs once per start/install/reinstall, exits) or
-  long-lived (`restart: always`, loops/re-checks on its own), depending on whether what it
-  reacts to can change while the app is already running.
-- **Wiring**: `depends_on: { <app>: { condition: service_healthy } }` — needs a `healthcheck` on
-  the app service first.
-- Owner info for the email-sync case is live at `GET http://shard_core/internal/owner` (see
-  Shard internal services), unlike `owner_email` above, which is only as fresh as the last render.
-- No required framework/base image — a plain container like any other service. Reference
-  examples already shipping: `apps/paperless-ngx/sidecar/` and `apps/immich/sidecar/` in
-  [FreeshardBase/app-repository](https://github.com/FreeshardBase/app-repository).
 
 ## `app_meta.json`
 
@@ -258,17 +231,8 @@ Field reference:
   - `container_port` — port the app listens on inside the container.
   - `entrypoint_port` — `http` (→443) or `mqtt` (→8883).
 - `paths` — access control by path prefix (see below). Must include `""` default.
-- `oidc` — *(optional)* registers the app with the shard's own identity provider, needs freeshard
-  0.42.0. `redirect_uris` (required, list, may reference `{{ portal.domain }}`); `public_client`
-  (optional bool, default `false`; `true` = PKCE client, no `client_secret` issued);
-  `scope` (optional, default `"openid profile email"`); `backchannel_logout_uri` (optional, OIDC
-  Back-Channel Logout 1.0 endpoint; omit if the app has no way to receive one). Client is
-  registered/refreshed on every compose render (install/reinstall/startup), so redirect URIs
-  heal after a domain change; credentials stay stable across renders; removed on uninstall. Yields
-  `oidc.client_id` / `oidc.client_secret` / `oidc.issuer` template vars (empty if unset or the
-  provider is disabled — don't assume they're always set). Pattern used by every current app: keep
-  `paths[""]` `private` and layer OIDC login on top for identity, rather than switching to `public`
-  — pairing already keeps unpaired devices out before OIDC runs.
+- `oidc` — *(optional)* registers the app with the shard's own identity provider (see OIDC,
+  below).
 - `lifecycle` — pause/stop behavior (see Lifecycle).
 - `minimum_portal_size` — min shard size required: `xs` `s` `m` `l` `xl`; omit = all sizes.
 - `minimum_freeshard_version` — *(optional)* PEP 440 specifier the shard version must
@@ -345,6 +309,39 @@ Two patterns:
 If the app is only for the owner, you need no AC config — `private` default
 already restricts it to paired devices.
 
+## OIDC
+
+Register your app with the shard's own identity provider instead of a separate account.
+Declare in `app_meta.json`:
+
+```json
+"oidc": {
+  "redirect_uris": [
+    "https://my-app.{{ portal.domain }}/callback"
+  ]
+}
+```
+
+Needs freeshard 0.42.0 — declare `"minimum_freeshard_version": ">=0.42.0"` if the app has no
+non-OIDC fallback.
+
+| field | required | description |
+|---|---|---|
+| `redirect_uris` | yes | Callback URLs; may reference `{{ portal.domain }}`. |
+| `public_client` | no | `true` = PKCE client, no `client_secret` issued. Default `false`. |
+| `scope` | no | Space-separated OIDC scopes. Default `"openid profile email"`. |
+| `backchannel_logout_uri` | no | OIDC Back-Channel Logout 1.0 endpoint; omit if the app can't receive one — it then can only be signed out from its own UI. |
+
+Client is registered/refreshed on every compose render (install/reinstall/every startup), so
+redirect URIs heal after a domain change; credentials stay stable across renders; removed on
+uninstall. Yields `oidc.client_id` / `oidc.client_secret` / `oidc.issuer` template vars — empty
+strings if the `oidc` section is absent or the provider is disabled, don't assume they're always
+set. `oidc.issuer`'s discovery document is at `<issuer>/.well-known/openid-configuration`.
+
+Pattern used by every current app: keep `paths[""]` `private` and layer OIDC login on top for
+identity, rather than switching to `public` — pairing already keeps unpaired devices out before
+OIDC runs.
+
 ## Persisting data
 
 Mount shard filesystem directories into the app to persist across restarts/upgrades.
@@ -409,6 +406,27 @@ Core services reachable from apps via REST.
   data, handy for a sidecar container reacting to the owner's email (see Sidecar containers).
   Full API docs: `https://ptl.gitlab.io/portal_core/`.
 - **Other apps** (inter-app APIs): *upcoming / not yet implemented.*
+
+## Sidecar containers
+
+For setup/sync work your app's own image doesn't do (e.g. keeping a built-in admin account's
+email in sync with the owner's, so the app's own OIDC login auto-links to it), add a small extra
+container to the template instead of patching the app's image — a *sidecar*. Talks only to the
+app's own API, never its DB directly.
+
+- **Idempotent**: GET current state → compare to desired → PATCH only on mismatch. No-op run =
+  success, not an error.
+- **Lifetime**: one-shot (`restart: "no"`, runs once per start/install/reinstall, exits) or
+  long-lived (`restart: always`, loops/re-checks on its own), depending on whether what it
+  reacts to can change while the app is already running.
+- **Wiring**: `depends_on: { <app>: { condition: service_healthy } }` — needs a `healthcheck` on
+  the app service first.
+- Owner info for the email-sync case is live at `GET http://shard_core/internal/owner` (above),
+  unlike `owner_email` (see `docker-compose.yml.template` above), which is only as fresh as the
+  last render.
+- No required framework/base image — a plain container like any other service. Reference
+  examples already shipping: `apps/paperless-ngx/sidecar/` and `apps/immich/sidecar/` in
+  [FreeshardBase/app-repository](https://github.com/FreeshardBase/app-repository).
 
 ## Peering (status: disabled)
 
