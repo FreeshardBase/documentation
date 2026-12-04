@@ -134,11 +134,9 @@ Here is a complete list of all variables that you can use in your template.
     Jinja prints Python's `None` as the four characters `None`, not as an empty string. If you
     use `owner_email` directly, guard it, e.g. `{{ owner_email if owner_email else '' }}`.
 
-    This value is also fixed at render time (install, reinstall, every startup) — it does not
-    update while your app is already running. If your app needs to react as soon as the owner's
-    email becomes available or changes, poll
+    If your app needs to react as soon as the owner's email becomes available or changes, poll
     [`GET http://shard_core/internal/owner`](internal_services.md) from a
-    [sidecar container](#sidecar-containers) instead.
+    [sidecar container](#sidecar-containers) instead of relying on the next render.
 
 ### Secrets
 

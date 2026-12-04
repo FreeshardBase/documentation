@@ -141,10 +141,10 @@ Owner variable:
 | `owner_email` | Shard owner's confirmed email, or an owner-asserted one if the shard sends no mail. `None` if neither exists yet. | `jane@example.com` |
 
 Gotcha: Jinja prints `None` as the literal string `None`, not empty — guard it
-(`{{ owner_email if owner_email else '' }}`). Also fixed at render time (install/reinstall/every
-startup), not live. For a value that reacts immediately to the owner's email becoming available
-or changing, poll `GET http://shard_core/internal/owner` from a sidecar instead (see Sidecar
-containers, below, and Shard internal services).
+(`{{ owner_email if owner_email else '' }}`). For a value that reacts immediately to the owner's
+email becoming available or changing, poll `GET http://shard_core/internal/owner` from a
+sidecar instead of relying on the next render (see Sidecar containers, below, and Shard internal
+services).
 
 Secrets (`{{ secret('<name>') }}`, needs freeshard 0.41.3, so declare
 `"minimum_freeshard_version": ">=0.41.3"` in `app_meta.json`):
