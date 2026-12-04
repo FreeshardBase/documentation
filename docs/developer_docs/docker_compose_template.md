@@ -115,6 +115,15 @@ Here is a complete list of all variables that you can use in your template.
 
 {!developer_docs/includes/template_vars_fs.md!}
 
+### OIDC Variables
+
+!!! info "Requires an `oidc` section in `app_meta.json`"
+    These variables are only populated if your `app_meta.json` declares an
+    [`oidc` section](app_meta_json.md#oidc) and the shard's identity provider is enabled.
+    Otherwise they render as empty strings — do not assume they are always set.
+
+{!developer_docs/includes/template_vars_oidc.md!}
+
 ### Secrets
 
 !!! info "Requires freeshard 0.41.3"

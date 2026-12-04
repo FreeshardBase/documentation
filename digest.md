@@ -4,7 +4,7 @@
 > coding agents (e.g. the app-repository `add-app` skill) that build and submit
 > Freeshard apps. Authoritative copy of `docs.freeshard.net/developer_docs`.
 >
-> Generated: 2026-11-03
+> Generated: 2026-12-04
 > Source: github.com/FreeshardBase/documentation
 > Regenerate with the repo-local `generate-digest` skill (`.claude/skills/generate-digest/`).
 
@@ -125,6 +125,15 @@ Filesystem variables:
 | `fs.shared`           | Absolute path to the shared data directory        | `/home/user/.freeshard/user_data/shared`           |
 | `fs.installation_dir` | Absolute path to your installation files          | `/home/user/.freeshard/core/installed_apps/my-app` |
 
+OIDC variables (only populated if `app_meta.json` declares an `oidc` section and the
+shard's identity provider is enabled; otherwise empty strings — see `app_meta.json` below):
+
+| variable             | description                                                                      | example                                    |
+|----------------------|-----------------------------------------------------------------------------------|---------------------------------------------|
+| `oidc.client_id`     | App's OIDC client ID, registered with the shard's own identity provider           | `my-app-3xK9pQ7h`                           |
+| `oidc.client_secret` | App's OIDC client secret. Empty if `public_client` is `true`                      | `aB3fK...` (43 chars)                       |
+| `oidc.issuer`        | Shard's OIDC issuer URL. Discovery document at `<issuer>/.well-known/openid-configuration` | `https://8271dd.<domain>/core/public/oidc` |
+
 Secrets (`{{ secret('<name>') }}`, needs freeshard 0.41.3, so declare
 `"minimum_freeshard_version": ">=0.41.3"` in `app_meta.json`):
 
@@ -179,6 +188,11 @@ Tells the shard how to run and present the app. Current format version `v` =
       "access": "private"
     }
   },
+  "oidc": {
+    "redirect_uris": [
+      "https://my-app.{{ portal.domain }}/callback"
+    ]
+  },
   "lifecycle": {
     "always_on": false,
     "idle_for_pause": 300,
@@ -212,6 +226,17 @@ Field reference:
   - `container_port` — port the app listens on inside the container.
   - `entrypoint_port` — `http` (→443) or `mqtt` (→8883).
 - `paths` — access control by path prefix (see below). Must include `""` default.
+- `oidc` — *(optional)* registers the app with the shard's own identity provider, needs freeshard
+  0.42.0. `redirect_uris` (required, list, may reference `{{ portal.domain }}`); `public_client`
+  (optional bool, default `false`; `true` = PKCE client, no `client_secret` issued);
+  `scope` (optional, default `"openid profile email"`); `backchannel_logout_uri` (optional, OIDC
+  Back-Channel Logout 1.0 endpoint; omit if the app has no way to receive one). Client is
+  registered/refreshed on every compose render (install/reinstall/startup), so redirect URIs
+  heal after a domain change; credentials stay stable across renders; removed on uninstall. Yields
+  `oidc.client_id` / `oidc.client_secret` / `oidc.issuer` template vars (empty if unset or the
+  provider is disabled — don't assume they're always set). Pattern used by every current app: keep
+  `paths[""]` `private` and layer OIDC login on top for identity, rather than switching to `public`
+  — pairing already keeps unpaired devices out before OIDC runs.
 - `lifecycle` — pause/stop behavior (see Lifecycle).
 - `minimum_portal_size` — min shard size required: `xs` `s` `m` `l` `xl`; omit = all sizes.
 - `minimum_freeshard_version` — *(optional)* PEP 440 specifier the shard version must

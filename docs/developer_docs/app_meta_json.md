@@ -36,6 +36,11 @@ Click on the plus buttons for a description of each field.
       "access": "private"
     }
   },
+  "oidc": { // (14)!
+    "redirect_uris": [
+      "https://my-app.{{ portal.domain }}/callback"
+    ]
+  },
   "lifecycle": { // (7)!
     "always_on": false,
     "idle_for_pause": 300,
@@ -89,6 +94,8 @@ Click on the plus buttons for a description of each field.
     This is where users can find more information about your app.
 13. (Optional) The freeshard version your app needs.
     Read more in the section on [the minimum freeshard version](#minimum-freeshard-version).
+14. (Optional) Registers your app with the shard's own identity provider.
+    Read more in the section on [OIDC](#oidc).
 
 ## Minimum Freeshard Version
 
@@ -118,6 +125,50 @@ Older shards do not know the field and ignore it.
     Once it is, the app store will not show an app to owners whose shard does not satisfy its requirement,
     so they cannot install it in the first place.
     Until then, the app store shows every app on every shard.
+
+## OIDC
+
+If your app can sign users in through an external OIDC/OAuth2 provider, you can register it
+with the shard's own identity provider instead of asking the owner to create and manage a
+separate account. Declare an `oidc` section to get one:
+
+```json
+"oidc": {
+  "redirect_uris": [
+    "https://my-app.{{ portal.domain }}/callback"
+  ]
+}
+```
+
+!!! info "Requires freeshard 0.42.0"
+    The shard's identity provider is available from freeshard version 0.42.0.
+    Declare `"minimum_freeshard_version": ">=0.42.0"` if your app has no way to fall back to a
+    non-OIDC login. Read more in the section on [the minimum freeshard version](#minimum-freeshard-version).
+
+The shard registers (or refreshes) your app's client every time its `docker-compose.yml.template`
+is rendered, which happens at install, reinstall, and every startup. This means redirect URIs
+heal automatically after something like a domain change, with no extra step on your side.
+Client credentials stay the same across all of these renders; uninstalling the app removes the
+client.
+
+| field | required | description |
+|---|---|---|
+| `redirect_uris` | yes | The callback URLs your app's client may redirect to after login. May reference `{{ portal.domain }}`, since the shard's domain is only known at install time. |
+| `public_client` | no | Set to `true` for a client that cannot keep a secret, such as a mobile app using PKCE. Default `false`. No `client_secret` is issued when `true`. |
+| `scope` | no | Space-separated OIDC scopes to request. Default `"openid profile email"`. |
+| `backchannel_logout_uri` | no | An [OIDC Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html) endpoint. Omit it if your app has no way to receive one — it can then only be signed out from its own UI, not when the owner unpairs the device that is signed in. |
+
+Once registered, the client's credentials and the shard's issuer URL reach your
+`docker-compose.yml.template` as the [OIDC variables](docker_compose_template.md#oidc-variables) —
+but only while the `oidc` section above is declared and the shard's identity provider is enabled.
+Otherwise they render as empty strings, so design your template, and your app's login, to tolerate
+that rather than assuming they are always set.
+
+Signing in through the shard's own provider establishes identity, not access.
+[Access control](routing_and_ac.md) still decides who can reach your app at all. Keeping the
+default path `private` and layering OIDC login on top, rather than switching it to `public`, is
+the pattern every current app built this way uses, since pairing already keeps unpaired devices
+out before OIDC ever runs.
 
 ## Schema
 
